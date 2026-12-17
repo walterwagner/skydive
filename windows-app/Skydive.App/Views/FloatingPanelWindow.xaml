@@ -1,0 +1,137 @@
+<Window x:Class="Skydive.App.Views.FloatingPanelWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Skydive"
+        WindowStyle="None"
+        AllowsTransparency="True"
+        Background="Transparent"
+        Topmost="True"
+        ShowInTaskbar="True"
+        SizeToContent="Height"
+        Width="680"
+        ResizeMode="NoResize">
+  <Border Background="#F211131B" BorderBrush="#6638BDF8" BorderThickness="1.4"
+          CornerRadius="16" Padding="14,10" Margin="6">
+    <StackPanel>
+      <!-- Top bar (draggable) -->
+      <Grid MouseLeftButtonDown="OnDragBarMouseDown" Background="Transparent" Margin="0,0,0,8">
+        <Grid.ColumnDefinitions>
+          <ColumnDefinition Width="*"/>
+          <ColumnDefinition Width="Auto"/>
+        </Grid.ColumnDefinitions>
+        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+          <Ellipse x:Name="StatusDot" Width="9" Height="9" Fill="#FF38BDF8" Margin="0,0,8,0"/>
+          <TextBlock Text="SKYDIVE" Foreground="#FFF8FAFC" FontWeight="Bold" FontSize="12" Margin="0,0,10,0"/>
+          <TextBlock x:Name="StatusLabel" Text="Iniciando..." Foreground="#FF94A3B8" FontSize="11.5"
+                     TextTrimming="CharacterEllipsis" MaxWidth="360"/>
+        </StackPanel>
+        <StackPanel Grid.Column="1" Orientation="Horizontal">
+          <Button Content="⚙" ToolTip="Configurações" Style="{StaticResource PillButton}" Padding="8,3" Margin="0,0,6,0" Click="OnSettingsClick"/>
+          <Button Content="—" ToolTip="Ocultar painel (Ctrl+Space traz de volta)" Style="{StaticResource PillButton}" Padding="8,3" Margin="0,0,6,0" Click="OnMinimizeClick"/>
+          <Button Content="✕" ToolTip="Encerrar Skydive completamente" Style="{StaticResource PillButton}"
+                  Background="#33EF4444" BorderBrush="#88EF4444" Padding="8,3" Click="OnQuitClick"/>
+        </StackPanel>
+      </Grid>
+
+      <!-- Main Command Input Row -->
+      <Grid Margin="0,0,0,8">
+        <Grid.ColumnDefinitions>
+          <ColumnDefinition Width="*"/>
+          <ColumnDefinition Width="Auto"/>
+          <ColumnDefinition Width="Auto"/>
+          <ColumnDefinition Width="Auto"/>
+        </Grid.ColumnDefinitions>
+        <Border Background="#FF1A1D2A" BorderBrush="#33FFFFFF" BorderThickness="1" CornerRadius="10" Padding="10,6" Margin="0,0,8,0">
+          <Grid>
+            <TextBox x:Name="PromptBox" Background="Transparent" Foreground="#FFF8FAFC"
+                     CaretBrush="#FF38BDF8" BorderThickness="0" FontSize="13.5"
+                     VerticalContentAlignment="Center" KeyDown="OnPromptKeyDown" TextChanged="OnPromptTextChanged"/>
+            <TextBlock x:Name="PromptPlaceholder"
+                       Text="Fale ou digite o que fazer em português ou inglês... (Ctrl+Space)"
+                       Foreground="#FF64748B" FontSize="13" VerticalAlignment="Center" IsHitTestVisible="False"/>
+          </Grid>
+        </Border>
+        <Button x:Name="SendBtn" Grid.Column="1" Content="Enviar" Style="{StaticResource PillButton}"
+                Background="#FF0284C7" BorderBrush="#FF38BDF8" Margin="0,0,6,0" Click="OnSendClick"/>
+        <Button x:Name="MicBtn" Grid.Column="2" Content="🎤" ToolTip="Segure ou clique para falar (Push-to-Talk)"
+                Style="{StaticResource PillButton}" Margin="0,0,6,0" Click="OnMicClick"/>
+        <Button x:Name="StopBtn" Grid.Column="3" Content="■ Parar" ToolTip="Parar tudo (Esc 2x)"
+                Style="{StaticResource PillButton}" Background="#44EF4444" BorderBrush="#88EF4444" Click="OnStopClick"/>
+      </Grid>
+
+      <!-- Live Microphone Level Meter -->
+      <Border x:Name="VoiceMeterTrack" Height="4" CornerRadius="2" Background="#22FFFFFF" Margin="0,0,0,8" Visibility="Collapsed">
+        <Border x:Name="VoiceMeterFill" Height="4" CornerRadius="2" HorizontalAlignment="Left" Width="0">
+          <Border.Background>
+            <LinearGradientBrush StartPoint="0,0" EndPoint="1,0">
+              <GradientStop Color="#FF38BDF8" Offset="0"/>
+              <GradientStop Color="#FF34D399" Offset="1"/>
+            </LinearGradientBrush>
+          </Border.Background>
+        </Border>
+      </Border>
+
+      <!-- Mode, Engine, Live & Private App Row -->
+      <Grid Margin="0,0,0,6">
+        <Grid.ColumnDefinitions>
+          <ColumnDefinition Width="Auto"/>
+          <ColumnDefinition Width="Auto"/>
+          <ColumnDefinition Width="*"/>
+          <ColumnDefinition Width="Auto"/>
+          <ColumnDefinition Width="Auto"/>
+        </Grid.ColumnDefinitions>
+
+        <!-- Mode Selector -->
+        <StackPanel Orientation="Horizontal" Margin="0,0,10,0">
+          <ComboBox x:Name="ModeCombo" Width="116" FontSize="11.5" SelectionChanged="OnModeChanged" ToolTip="Modo de execução">
+            <ComboBoxItem Content="Dry-run" Tag="dry-run"/>
+            <ComboBoxItem Content="Background" Tag="background"/>
+            <ComboBoxItem Content="Drive" Tag="drive"/>
+            <ComboBoxItem Content="Guide" Tag="guide"/>
+          </ComboBox>
+        </StackPanel>
+
+        <!-- Engine / Speed Profile Selector -->
+        <StackPanel Grid.Column="1" Orientation="Horizontal" Margin="0,0,10,0">
+          <ComboBox x:Name="EngineCombo" Width="184" FontSize="11.5" SelectionChanged="OnEngineChanged" ToolTip="Velocidade e modelo de IA (troca instantânea)">
+            <ComboBoxItem Content="🧠 Neon (Padrão · Low)" Tag="acp:gemini-4-neon:low"/>
+            <ComboBoxItem Content="🧠 Neon (Medium)" Tag="acp:gemini-4-neon:medium"/>
+            <ComboBoxItem Content="🧠 Neon (High)" Tag="acp:gemini-4-neon:high"/>
+            <ComboBoxItem Content="🧠 Neon (Extra High)" Tag="acp:gemini-4-neon:extra_high"/>
+            <ComboBoxItem Content="⚡ Hydrogen (Ultra-rápido)" Tag="acp:gemini-4-hydrogen:low"/>
+            <ComboBoxItem Content="🎯 Carbon (Profundo)" Tag="acp:gemini-4-carbon:medium"/>
+            <ComboBoxItem Content="🤖 Orchestrator" Tag="acp:gemini-pro-orchestrator:low"/>
+            <ComboBoxItem Content="🚀 Direto Flash-Lite (~1s)" Tag="direct"/>
+          </ComboBox>
+        </StackPanel>
+
+        <!-- Private App Selector -->
+        <Grid Grid.Column="2" Margin="0,0,8,0">
+          <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="*"/>
+            <ColumnDefinition Width="Auto"/>
+          </Grid.ColumnDefinitions>
+          <ComboBox x:Name="PrivateAppCombo" FontSize="11.5" SelectionChanged="OnPrivateAppChanged" ToolTip="Tela inteira ou limitar a um único app"/>
+          <Button Grid.Column="1" Content="↻" ToolTip="Atualizar janelas abertas" Style="{StaticResource PillButton}" Padding="6,2" Margin="4,0,0,0" Click="OnRefreshAppsClick"/>
+        </Grid>
+
+        <!-- Continuous Hands-Free Voice -->
+        <Button x:Name="ContinuousBtn" Grid.Column="3" Content="🎙 Contínua"
+                ToolTip="Escuta contínua mãos livres (voz Google Gemini + fallback offline + Antigravity Ultra)"
+                Style="{StaticResource PillButton}" Padding="9,4" Margin="0,0,6,0" Click="OnContinuousVoiceClick"/>
+
+        <!-- Live Mode Toggle -->
+        <Button x:Name="LiveBtn" Grid.Column="4" Content="● Live" ToolTip="Live Mode contínuo na nuvem (Gemini Live via GEMINI_API_KEY)"
+                Style="{StaticResource PillButton}" Padding="9,4" Click="OnLiveClick"/>
+      </Grid>
+
+      <!-- Collapsible Activity / Response Stream -->
+      <Border x:Name="LogBorder" Background="#AA0B0D14" BorderBrush="#22FFFFFF" BorderThickness="1"
+              CornerRadius="10" Padding="10,8" MaxHeight="180" Visibility="Collapsed">
+        <ScrollViewer x:Name="LogScroller" VerticalScrollBarVisibility="Auto">
+          <TextBlock x:Name="LogText" Foreground="#FFE2E8F0" FontSize="12" TextWrapping="Wrap" FontFamily="Segoe UI"/>
+        </ScrollViewer>
+      </Border>
+    </StackPanel>
+  </Border>
+</Window>

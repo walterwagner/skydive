@@ -1,0 +1,91 @@
+<Window x:Class="Skydive.App.Views.SettingsWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Configurações · Skydive para Windows"
+        Width="560" Height="640"
+        WindowStartupLocation="CenterOwner"
+        Background="#FF12141C" Foreground="#FFF8FAFC"
+        ResizeMode="CanMinimize">
+  <ScrollViewer VerticalScrollBarVisibility="Auto" Padding="20">
+    <StackPanel>
+      <TextBlock Text="Motor de IA &amp; Modelos" FontSize="15" FontWeight="Bold" Foreground="#FF38BDF8" Margin="0,0,0,10"/>
+
+      <TextBlock Text="Motor padrão:" Foreground="#FFCBD5E1" FontSize="12" Margin="0,0,0,4"/>
+      <ComboBox x:Name="EngineCombo" Margin="0,0,0,10">
+        <ComboBoxItem Content="Antigravity Ultra Oficial (agy acp + MCP · Zero risco de ban)" Tag="acp"/>
+        <ComboBoxItem Content="Freefall Direto (Streaming / Live / Offline Ollama)" Tag="direct"/>
+      </ComboBox>
+
+      <TextBlock x:Name="AgyStatusText" Foreground="#FF94A3B8" FontSize="11.5" TextWrapping="Wrap" Margin="0,0,0,12"/>
+
+      <TextBlock Text="Provedor Freefall Direto (ex.: gemini:gemini-3.1-flash-lite, ollama:qwen2.5vl, fake:demo):" Foreground="#FFCBD5E1" FontSize="12" Margin="0,0,0,4"/>
+      <TextBox x:Name="DirectProviderBox" Background="#FF1B1E2B" Foreground="White" BorderBrush="#33FFFFFF" Padding="8,5" Margin="0,0,0,10"/>
+
+      <Grid Margin="0,0,0,10">
+        <Grid.ColumnDefinitions>
+          <ColumnDefinition Width="*"/>
+          <ColumnDefinition Width="12"/>
+          <ColumnDefinition Width="*"/>
+        </Grid.ColumnDefinitions>
+        <StackPanel>
+          <TextBlock Text="Decider (segurança):" Foreground="#FFCBD5E1" FontSize="12" Margin="0,0,0,4"/>
+          <TextBox x:Name="DeciderBox" Background="#FF1B1E2B" Foreground="White" BorderBrush="#33FFFFFF" Padding="8,5"/>
+        </StackPanel>
+        <StackPanel Grid.Column="2">
+          <TextBlock Text="Idioma (STT / Planner):" Foreground="#FFCBD5E1" FontSize="12" Margin="0,0,0,4"/>
+          <TextBox x:Name="LanguageBox" Background="#FF1B1E2B" Foreground="White" BorderBrush="#33FFFFFF" Padding="8,5"/>
+        </StackPanel>
+      </Grid>
+
+      <Grid Margin="0,0,0,14">
+        <Grid.ColumnDefinitions>
+          <ColumnDefinition Width="*"/>
+          <ColumnDefinition Width="12"/>
+          <ColumnDefinition Width="*"/>
+        </Grid.ColumnDefinitions>
+        <StackPanel>
+          <TextBlock Text="Voz / STT (ex.: faster-whisper:turbo, gemini:gemini-3.5-flash):" Foreground="#FFCBD5E1" FontSize="12" Margin="0,0,0,4"/>
+          <TextBox x:Name="SttBox" Background="#FF1B1E2B" Foreground="White" BorderBrush="#33FFFFFF" Padding="8,5"/>
+        </StackPanel>
+        <StackPanel Grid.Column="2">
+          <TextBlock Text="Live Mode (contínuo):" Foreground="#FFCBD5E1" FontSize="12" Margin="0,0,0,4"/>
+          <TextBox x:Name="LiveProviderBox" Background="#FF1B1E2B" Foreground="White" BorderBrush="#33FFFFFF" Padding="8,5"/>
+        </StackPanel>
+      </Grid>
+
+      <Separator Background="#22FFFFFF" Margin="0,4,0,14"/>
+      <TextBlock Text="Segurança, Modos &amp; Voz" FontSize="15" FontWeight="Bold" Foreground="#FF38BDF8" Margin="0,0,0,10"/>
+
+      <CheckBox x:Name="DriveConsentCheck" Foreground="#FFF8FAFC" Margin="0,0,0,8"
+                Content="Permitir modo Drive (controla mouse e teclado reais · Esc 2x para tudo)"/>
+      <CheckBox x:Name="ConfirmationsCheck" Foreground="#FFF8FAFC" Margin="0,0,0,8"
+                Content="Modo conservador: confirmar cada digitação/Enter/comando (desligado = fluido, só trava ações destrutivas e senhas)"/>
+      <CheckBox x:Name="StopOnMouseMoveCheck" Foreground="#FFF8FAFC" Margin="0,0,0,8"
+                Content="Parar automaticamente ao mexer no mouse (desligado = para só por voz 'para' ou Esc 2x)"/>
+      <CheckBox x:Name="SpeakRepliesCheck" Foreground="#FFF8FAFC" Margin="0,0,0,14"
+                Content="Falar respostas em voz alta (Windows TTS offline pt-BR)"/>
+
+      <Separator Background="#22FFFFFF" Margin="0,4,0,14"/>
+      <TextBlock Text="Cofre de Chaves (Criptografado com Windows DPAPI)" FontSize="15" FontWeight="Bold" Foreground="#FF38BDF8" Margin="0,0,0,4"/>
+      <TextBlock Text="Deixe em branco para manter a chave atual ou usar a variável de ambiente do Windows." Foreground="#FF94A3B8" FontSize="11.5" Margin="0,0,0,10"/>
+
+      <TextBlock x:Name="GeminiKeyLabel" Text="GEMINI_API_KEY:" Foreground="#FFCBD5E1" FontSize="12" Margin="0,0,0,3"/>
+      <PasswordBox x:Name="GeminiKeyBox" Background="#FF1B1E2B" Foreground="White" BorderBrush="#33FFFFFF" Padding="8,5" Margin="0,0,0,8"/>
+
+      <TextBlock x:Name="OpenAiKeyLabel" Text="OPENAI_API_KEY:" Foreground="#FFCBD5E1" FontSize="12" Margin="0,0,0,3"/>
+      <PasswordBox x:Name="OpenAiKeyBox" Background="#FF1B1E2B" Foreground="White" BorderBrush="#33FFFFFF" Padding="8,5" Margin="0,0,0,8"/>
+
+      <TextBlock x:Name="OpenRouterKeyLabel" Text="OPENROUTER_API_KEY:" Foreground="#FFCBD5E1" FontSize="12" Margin="0,0,0,3"/>
+      <PasswordBox x:Name="OpenRouterKeyBox" Background="#FF1B1E2B" Foreground="White" BorderBrush="#33FFFFFF" Padding="8,5" Margin="0,0,0,8"/>
+
+      <TextBlock x:Name="OpenCodeKeyLabel" Text="OPENCODE_API_KEY (OpenCode Go):" Foreground="#FFCBD5E1" FontSize="12" Margin="0,0,0,3"/>
+      <PasswordBox x:Name="OpenCodeKeyBox" Background="#FF1B1E2B" Foreground="White" BorderBrush="#33FFFFFF" Padding="8,5" Margin="0,0,0,16"/>
+
+      <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+        <Button Content="Cancelar" Style="{StaticResource PillButton}" Margin="0,0,10,0" Click="OnCancelClick"/>
+        <Button Content="Salvar e Reconectar" Style="{StaticResource PillButton}"
+                Background="#FF0284C7" BorderBrush="#FF38BDF8" Click="OnSaveClick"/>
+      </StackPanel>
+    </StackPanel>
+  </ScrollViewer>
+</Window>

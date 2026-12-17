@@ -49,30 +49,69 @@ MAX_PAGES = 10
 
 # Words that make a phrase a task for the model rather than an instant command.
 _TASKY = re.compile(
-    r"\b(and|then|in|into|on|onto|to|with|for|from|at|about|after|before|until|so|that|which|if)\b|[,;:!?]", re.I
+    r"\b(and|then|in|into|on|onto|to|with|for|from|at|about|after|before|until|so|that|which|if"
+    r"|e|ent[aã]o|depois|antes|com|para|pra|em|no|na|nos|nas|sobre|at[eé]|se|que|quando)\b|[,;:!?]",
+    re.I,
 )
-_ARTICLE = re.compile(r"^(a|an|the|my|some|this|that|new)\b", re.I)
+_ARTICLE = re.compile(r"^(a|an|the|my|some|this|that|new|o|os|as|um|uma|uns|umas|meu|minha|esse|essa|este|esta|novo|nova)\b", re.I)
 _OPEN_NAME = re.compile(r"^[\w .'&+~/-]+$")
-_POLITE = re.compile(r"^(?:please\s+|hey\s+freefall[,\s]+|freefall[,\s]+|can you\s+|could you\s+)+", re.I)
+_POLITE = re.compile(
+    r"^(?:please\s+|por\s+favor[,\s]+|hey\s+(?:freefall|skydive)[,\s]+|ei\s+(?:freefall|skydive)[,\s]+"
+    r"|(?:freefall|skydive)[,\s]+|can\s+you\s+|could\s+you\s+|(?:voc[eê]\s+)?pode\s+)+",
+    re.I,
+)
 # For trailing words (also app, folder and key below), match only the last
 # separator and strip the rest. On a miss, \s+ retries at every space in a run.
-_PLEASE_SUFFIX = re.compile(r"\splease[.!]*$", re.I)
+_PLEASE_SUFFIX = re.compile(r"\s(?:please|por\s+favor)[.!]*$", re.I)
 _SCROLL = re.compile(
-    r"^scroll\s+(up|down)(?:\s+(?:by\s+)?(\d{1,3})(?:\s+(?:times|notches|steps|lines))?|\s+(a\s+(?:little\s+)?bit|a\s+little|a\s+lot|more))?$",
+    r"^(?:scroll\s+(up|down)(?:\s+(?:by\s+)?(\d{1,3})(?:\s+(?:times|notches|steps|lines))?|\s+(a\s+(?:little\s+)?bit|a\s+little|a\s+lot|more))?"
+    r"|rol(?:ar|a)\s+(?:(?:para|pra)\s+)?(cima|baixo)(?:\s+(\d{1,3})(?:\s+(?:vezes|linhas|passos))?|\s+(um\s+pouquinho|um\s+pouco|pouco|muito|bastante|mais))?)$",
     re.I,
 )
-_NUM = {"a": 1, "one": 1, "1": 1, "two": 2, "three": 3, "four": 4, "five": 5}
+_NUM = {
+    "a": 1,
+    "one": 1,
+    "1": 1,
+    "two": 2,
+    "three": 3,
+    "four": 4,
+    "five": 5,
+    "uma": 1,
+    "um": 1,
+    "duas": 2,
+    "dois": 2,
+    "três": 3,
+    "tres": 3,
+    "quatro": 4,
+    "cinco": 5,
+}
 _PAGE_SCROLL = re.compile(
-    r"^(?:scroll|go|move)\s+(up|down)\s+(?:by\s+)?"
+    r"^(?:(?:scroll|go|move)\s+(up|down)\s+(?:by\s+)?"
     r"(?:(half)\s+(?:a\s+|of\s+a\s+)?|(a|one|two|three|four|five|\d{1,2})\s+(?:full\s+|whole\s+|entire\s+)?)"
-    r"(?:page|screen)s?$",
+    r"(?:page|screen)s?"
+    r"|(?:rol(?:ar|a)\s+(?:(?:para|pra)\s+)?(cima|baixo)|(?:(sub(?:ir|a)|sobe)|(desc(?:er|a)|desce)))\s+"
+    r"(?:(meia)\s+|(uma|um|duas|dois|tr[eê]s|quatro|cinco|\d{1,2})\s+(?:inteira\s+)?)?"
+    r"(?:p[aá]gina|tela)s?)$",
     re.I,
 )
-_PAGE_KEY = re.compile(r"^page\s+(up|down)$", re.I)
-_ANOTHER_PAGE = re.compile(r"^(?:another|one\s+more|next)\s+(?:full\s+)?(?:page|screen)$|^another(?:\s+one)?$", re.I)
-_TAB = re.compile(r"^(?:(?:go|switch)\s+to\s+)?(?:the\s+)?(next|previous|prev)\s+tab$", re.I)
-_ZOOM = re.compile(r"^zoom\s+(in|out)$", re.I)
-_CLICK = re.compile(r"^(?:(double|right)[\s-]+)?click(?:\s+(?:here|there|it|that))?$", re.I)
+_PAGE_KEY = re.compile(r"^(?:page\s+(up|down)|p[aá]gina\s+(?:(?:para|pra)\s+)?(cima|baixo))$", re.I)
+_ANOTHER_PAGE = re.compile(
+    r"^(?:another|one\s+more|next)\s+(?:full\s+)?(?:page|screen)$|^another(?:\s+one)?$"
+    r"|^(?:outra|mais\s+uma|pr[oó]xima)\s+(?:p[aá]gina|tela)$",
+    re.I,
+)
+_TAB = re.compile(
+    r"^(?:(?:(?:go|switch)\s+to\s+)?(?:the\s+)?(next|previous|prev)\s+tab"
+    r"|(?:(?:ir|vai|mud(?:ar|a)|troc(?:ar|a))\s+(?:para|pra)\s+)?(?:a\s+)?(?:(pr[oó]xima)\s+aba|aba\s+(seguinte|anterior)))$",
+    re.I,
+)
+_ZOOM = re.compile(r"^(?:zoom\s+(in|out)|(aument(?:ar|a)|dar|d[aá]|diminu(?:ir|i)|tir(?:ar|a))\s+(?:o\s+)?zoom)$", re.I)
+_CLICK = re.compile(
+    r"^(?:(?:(double|right)[\s-]+)?click(?:\s+(?:here|there|it|that))?"
+    r"|clic(?:ar|a)(?:\s+(?:aqui|ali|nisso|duas\s+vezes))?"
+    r"|clique\s+(duplo|direito)|bot[aã]o\s+direito)$",
+    re.I,
+)
 # Common app shortcuts, English and Spanish, by exact phrasing only: anything
 # longer ("find Jev on this page", "go back to the inbox") goes to the model.
 # Each is one key chord, so nothing is typed and no text field is involved.
@@ -81,15 +120,29 @@ _SHORTCUT_PHRASES = {
         r"find|find\s+(?:on|in)\s+(?:this\s+|the\s+)?page|(?:open|show)\s+(?:the\s+)?find(?:\s+bar)?"
         r"|search\s+(?:on\s+)?(?:this|the)\s+page"
         r"|abr[ea]\s+(?:la\s+)?barra\s+de\s+b[uú]squeda|buscar\s+en\s+(?:la|esta)\s+p[aá]gina"
+        r"|(?:busc(?:ar|a)|procur(?:ar|a))\s+n(?:a|esta)\s+p[aá]gina"
     ),
-    "back": r"(?:go\s+)?back|go\s+back\s+a\s+page|(?:ir\s+)?atr[aá]s|vuelve\s+atr[aá]s|volver(?:\s+atr[aá]s)?|regresar",
-    "forward": r"go\s+forward|(?:ir\s+)?adelante|avanzar",  # a bare "forward" could mean an email
+    "back": (
+        r"(?:go\s+)?back|go\s+back\s+a\s+page|(?:ir\s+)?atr[aá]s|vuelve\s+atr[aá]s|volver(?:\s+atr[aá]s)?|regresar"
+        r"|volt(?:ar|a)(?:\s+(?:uma\s+)?p[aá]gina)?"
+    ),
+    "forward": r"go\s+forward|(?:ir\s+)?adelante|avanzar|avan[cç](?:ar|a)",  # a bare "forward" could mean an email
     "reload": (
         r"(?:reload|refresh)(?:\s+(?:the|this)\s+page)?"
         r"|(?:recarga|recargar|actualiza|actualizar)(?:\s+(?:la|esta)\s+p[aá]gina)?"
+        r"|(?:recarreg(?:ar|a)|atualiz(?:ar|a))(?:\s+(?:a|esta)\s+p[aá]gina)?"
     ),
-    "new_tab": r"(?:open\s+)?(?:a\s+)?new\s+tab|(?:abr[ea]\s+)?(?:una\s+)?nueva\s+pesta[nñ]a",
-    "undo": r"undo(?:\s+(?:that|it|this))?|deshac(?:er|e)(?:\s+eso)?",
+    "new_tab": (
+        r"(?:open\s+)?(?:a\s+)?new\s+tab|(?:abr[ea]\s+)?(?:una\s+)?nueva\s+pesta[nñ]a"
+        r"|(?:abr(?:ir|e|a)\s+)?(?:uma\s+)?nova\s+aba"
+    ),
+    "undo": r"undo(?:\s+(?:that|it|this))?|deshac(?:er|e)(?:\s+eso)?|desfaz(?:er)?(?:\s+isso)?",
+    "show_desktop": (
+        r"(?:minimize|minimise)\s+all(?:\s+windows)?|show\s+(?:the\s+)?desktop"
+        r"|(?:minimiz(?:ar|a|e)|escond(?:er|e|a))\s+(?:tudo|todas(?:\s+as\s+janelas)?)"
+        r"|mostr(?:ar|a|e)\s+(?:a\s+)?[aá]rea\s+de\s+trabalho|(?:ir|vai)\s+(?:para|pra)\s+(?:a\s+)?[aá]rea\s+de\s+trabalho"
+    ),
+    "switch_window": r"(?:switch|next)\s+window|(?:troc(?:ar|a)|altern(?:ar|a)|mud(?:ar|a))\s+(?:de\s+)?janela",
 }
 _SHORTCUT = re.compile("^(?:" + "|".join(f"(?P<{name}>{rx})" for name, rx in _SHORTCUT_PHRASES.items()) + ")$", re.I)
 # These keys mean something else outside a browser: cmd+r is Run in Xcode and
@@ -148,13 +201,19 @@ def _shortcut_keys(name: str, platform: str | None) -> tuple[str, ...]:
         return ("cmd", "[") if mac else ("alt", "left")
     if name == "forward":
         return ("cmd", "]") if mac else ("alt", "right")
+    if name == "show_desktop":
+        return ("cmd", "f3") if mac else ("cmd", "d")  # Win+D on Windows
+    if name == "switch_window":
+        return ("cmd", "tab") if mac else ("alt", "tab")
     key = {"find": "f", "reload": "r", "new_tab": "t", "undo": "z"}[name]
     return ("cmd" if mac else "control", key)
 
 
 _REPEAT = re.compile(
-    r"^(?:(again|once\s+more|one\s+more\s+time|keep\s+going|keep\s+scrolling|scroll\s+more|more)"
-    r"|((?:a\s+)?(?:little|tiny|bit|wee)(?:\s+bit)?\s+more))$",
+    r"^(?:(again|once\s+more|one\s+more\s+time|keep\s+going|keep\s+scrolling|scroll\s+more|more"
+    r"|de\s+novo|novamente|mais\s+uma\s+vez|continua|continuar\s+rolando|rolar\s+mais)"
+    r"|((?:a\s+)?(?:little|tiny|bit|wee)(?:\s+bit)?\s+more"
+    r"|(?:s[oó]\s+)?mais\s+um\s+pou(?:co|quinho)|um\s+pou(?:co|quinho)\s+mais))$",
     re.I,
 )
 
@@ -209,7 +268,7 @@ def match(
     request = _POLITE.sub("", text.strip())
     if please := _PLEASE_SUFFIX.search(request):
         request = request[: please.start()].rstrip().removesuffix(",")
-    if match_open := re.fullmatch(r"open\s+(.+)", request, re.I):
+    if match_open := re.fullmatch(r"(?:open|abrir|abre|abra)\s+(.+)", request, re.I):
         rest = match_open[1]
         quoted = _quoted(rest)
         if quoted is not None or not any(c.isspace() for c in rest):
@@ -259,7 +318,7 @@ def match(
                 return None
             return Intent("press", keys=_shortcut_keys(m.lastgroup, platform))
 
-    if verb == "type" and rest:
+    if verb in ("type", "digitar", "digita", "escrever", "escreve") and rest:
         q = _quoted(rest)
         if q is not None:
             body = q
@@ -273,70 +332,90 @@ def match(
             return None
         return Intent("type", text=body)
 
-    if verb == "open" and rest:
-        name = re.sub(r"^(the|my)\s+", "", rest, flags=re.I).strip()
-        name = re.sub(r"\s(app|application)$", "", name, flags=re.I).strip()
-        name = re.sub(r"\sfolder$", "", name, flags=re.I).strip()
+    if verb in ("open", "abrir", "abre", "abra") and rest:
+        name = re.sub(r"^(the|my|o|a|meu|minha)\s+", "", rest, flags=re.I).strip()
+        is_folder_phrase = bool(re.match(r"^(pasta|folder)\s+", name, flags=re.I))
+        name = re.sub(r"^(pasta|app|aplicativo)\s+(?:de\s+|do\s+|da\s+)?", "", name, flags=re.I).strip()
+        name = re.sub(r"\s(app|application|aplicativo)$", "", name, flags=re.I).strip()
+        name = re.sub(r"\s(folder|pasta)$", "", name, flags=re.I).strip()
         if (
             not name
             or len(name) > MAX_OPEN_CHARS
-            or len(name.split()) > 4
+            or len(name.split()) > 3
             or not _OPEN_NAME.match(name)
             or _ARTICLE.match(name)
             or _TASKY.search(name)
-            or name.lower() in {"tab", "window", "it", "this", "that", "up", "a new tab", "new tab"}
+            or (
+                not is_folder_phrase
+                and re.search(r"\b(do|da|dos|das|de|janela|aba|site|arquivo|documento|projeto)\b", name, re.I)
+            )
+            or name.lower()
+            in {"tab", "window", "it", "this", "that", "up", "a new tab", "new tab", "aba", "janela", "isso", "nova aba"}
         ):
             return None
         return Intent("open", text=name)
 
-    m = _SCROLL.match(low)
+    low_nfc = unicodedata.normalize("NFC", low)
+    m = _SCROLL.match(low_nfc)
     if m:
-        sign = 1 if m.group(1) == "down" else -1
+        direction = m.group(1) or m.group(4)
+        sign = 1 if direction in ("down", "baixo") else -1
         notches = DEFAULT_NOTCHES
-        if m.group(2):
-            notches = int(m.group(2))
+        count_raw = m.group(2) or m.group(5)
+        qual = m.group(3) or m.group(6)
+        if count_raw:
+            notches = int(count_raw)
             if not 1 <= notches <= MAX_NOTCHES:
                 return None
-        elif m.group(3):
-            word = m.group(3)
-            notches = 8 if "lot" in word else DEFAULT_NOTCHES if word == "more" else 1
+        elif qual:
+            notches = (
+                8
+                if ("lot" in qual or "muito" in qual or "bastante" in qual)
+                else DEFAULT_NOTCHES if qual in ("more", "mais") else 1
+            )
         return Intent("scroll", dy=sign * notches * NOTCH_PX)
 
-    m = _PAGE_SCROLL.match(low)
+    m = _PAGE_SCROLL.match(low_nfc)
     if m:
-        sign = 1 if m.group(1) == "down" else -1
-        if m.group(2):
+        direction = m.group(1) or m.group(4) or m.group(5) or m.group(6)
+        sign = 1 if direction in ("down", "baixo", "descer", "desce", "desca", "desça") else -1
+        if m.group(2) or m.group(7):
             return Intent("scroll", pages=sign * 0.5)
-        n = _NUM.get(m.group(3)) or int(m.group(3))
+        qty_raw = m.group(3) or m.group(8)
+        n = 1 if qty_raw is None else (_NUM.get(qty_raw) or int(qty_raw))
         if not 1 <= n <= MAX_PAGES:
             return None
         return Intent("scroll", pages=float(sign * n))
 
-    m = _PAGE_KEY.match(low)
+    m = _PAGE_KEY.match(low_nfc)
     if m:
-        return Intent("scroll", pages=1.0 if m.group(1) == "down" else -1.0)
+        direction = m.group(1) or m.group(2)
+        return Intent("scroll", pages=1.0 if direction in ("down", "baixo") else -1.0)
 
-    if _ANOTHER_PAGE.match(low):
+    if _ANOTHER_PAGE.match(low_nfc):
         if last_scroll is not None and now is not None:
             t, dx, dy = last_scroll
             if 0 <= now - t <= REPEAT_WINDOW_S and (dx or dy):
                 return Intent("repeat", dx=dx, dy=dy)
-        if low.startswith("another") and "page" not in low and "screen" not in low:
+        if low_nfc.startswith("another") and "page" not in low_nfc and "screen" not in low_nfc:
             return None  # a bare "another" means nothing without a scroll just before
         return Intent("scroll", pages=1.0)
 
-    m = _TAB.match(low)
+    m = _TAB.match(low_nfc)
     if m:
-        keys = ("control", "tab") if m.group(1) == "next" else ("control", "shift", "tab")
+        is_next = bool(m.group(1) == "next" or m.group(2) or m.group(3) == "seguinte")
+        keys = ("control", "tab") if is_next else ("control", "shift", "tab")
         return Intent("press", keys=keys)
 
-    m = _ZOOM.match(low)
+    m = _ZOOM.match(low_nfc)
     if m:
         shortcut = "cmd" if resolve_platform(platform) == "macos" else "control"  # ctrl on Windows and Linux
-        return Intent("press", keys=(shortcut, "=") if m.group(1) == "in" else (shortcut, "-"))
+        zoom_in = m.group(1) == "in" or m.group(2) in ("aumentar", "aumenta", "dar", "da", "dá")
+        return Intent("press", keys=(shortcut, "=") if zoom_in else (shortcut, "-"))
 
-    if verb == "press" and rest:
-        chord = re.sub(r"^(the\s+)", "", rest, flags=re.I)
+    if verb in ("press", "apertar", "aperta", "pressionar", "pressiona") and rest:
+        chord = re.sub(r"^(the|a|o)\s+", "", rest, flags=re.I)
+        chord = re.sub(r"^tecla\s+", "", chord, flags=re.I)
         chord = re.sub(r"\s(key|keys)$", "", chord, flags=re.I).strip()
         words = chord.replace("+", " ").split()
         if not words or len(words) > 5:
@@ -346,16 +425,16 @@ def match(
             return None
         return Intent("press", keys=tuple(keys))
 
-    m = _CLICK.match(low)
+    m = _CLICK.match(low_nfc)
     if m:
-        modifier = m.group(1)
-        if modifier == "double":
+        modifier = m.group(1) or m.group(2)
+        if modifier in ("double", "duplo") or "duas vezes" in low_nfc:
             return Intent("click", count=2)
-        if modifier == "right":
+        if modifier in ("right", "direito") or "direito" in low_nfc:
             return Intent("click", button="right")
         return Intent("click")
 
-    m = _REPEAT.match(low)
+    m = _REPEAT.match(low_nfc)
     if m and last_scroll is not None and now is not None:
         t, dx, dy = last_scroll
         if 0 <= now - t <= REPEAT_WINDOW_S and (dx or dy):

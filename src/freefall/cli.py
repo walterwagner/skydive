@@ -518,7 +518,7 @@ LOCAL_STT_START = (
 def voice_check(cfg: Config, probe=None) -> tuple[str, str | None]:
     """(status line, fix or None) for speech-to-text. Sends no audio."""
     from .audio import local_speech
-    from .audio.stt import LOCAL_VENDOR, language_name, probe_local
+    from .audio.stt import FASTER_WHISPER_VENDOR, LOCAL_VENDOR, language_name, probe_local
 
     vendor, _ = split_spec(cfg.stt)
     lang = f", language {language_name(cfg.stt_language)}" if cfg.stt_language else ", language auto"
@@ -531,6 +531,8 @@ def voice_check(cfg: Config, probe=None) -> tuple[str, str | None]:
             "or Settings > Voice, or set stt to choose a hosted one)",
             None,
         )
+    if vendor == FASTER_WHISPER_VENDOR:
+        return f"{cfg.stt}, audio stays on this device (faster-whisper){lang}", None
     if local_speech.is_local(cfg.stt):
         # Built-in on-device model: check the runtime and the weights, nothing is sent.
         issue = local_speech.problem(cfg.stt)
@@ -1571,11 +1573,12 @@ def interpreter_line(executable: str | None = None, prefix: str | None = None, b
 
 
 def exit_with_app(stdin=None) -> None:
-    """Freefall.app keeps our stdin open; when the app goes away (even a crash
+    """The host app keeps our stdin open; when the app goes away (even a crash
     or force quit) stdin closes and the brain it started exits with it, so a
     stale brain with old keys never outlives the app."""
     import signal
     import threading
+    import time
 
     stream = stdin or sys.stdin.buffer
 
@@ -1585,6 +1588,11 @@ def exit_with_app(stdin=None) -> None:
                 pass
         except (OSError, ValueError):
             pass
+        if sys.platform == "win32":
+            from .server import request_shutdown
+
+            if request_shutdown():
+                time.sleep(1.5)
         os.kill(os.getpid(), signal.SIGTERM)
 
     threading.Thread(target=watch, name="exit-with-app", daemon=True).start()
@@ -1599,14 +1607,14 @@ def cmd_serve(args):
     print(interpreter_line(), flush=True)
     for note in serve_notes(cfg):
         print(f"note: {note}", flush=True)
-    if os.environ.get("FREEFALL_EXIT_WITH_APP") == "1":
-        exit_with_app()
     from .audio import local_speech
 
     if local_speech.is_local(cfg.stt):
         if why := local_speech.problem(cfg.stt):
             print(f"note: push to talk will not work yet. {why}", flush=True)
         local_speech.preload(cfg.stt)
+    if os.environ.get("FREEFALL_EXIT_WITH_APP") == "1":
+        exit_with_app()
     if cfg.pointer and cfg.pointer.strip().lower() not in ("off", "none"):
         from .point import PointerError, pointer_url
 

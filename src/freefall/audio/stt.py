@@ -35,6 +35,7 @@ from ..providers._http import _safe_error_text, client
 from .local_speech import LocalSpeechError, LocalTranscription, is_local
 
 LOCAL_VENDOR = "whisper-local"
+FASTER_WHISPER_VENDOR = "faster-whisper"
 LOCAL_RATE = 16000  # what Whisper models take; resampling here keeps the server simple
 LOCAL_DEFAULT_MODEL = "whisper-1"  # whisper.cpp ignores the name; faster-whisper servers want a real one
 
@@ -185,6 +186,9 @@ class GeminiTranscription:
         if self.key_missing:
             raise MissingSTTKey(self.name)
         audio_b64 = base64.b64encode(pcm_to_wav(pcm, rate)).decode("ascii")
+        gen: dict = {"temperature": 0.0, "maxOutputTokens": 256}
+        if "gemini-3" in self.model and "flash" in self.model:
+            gen["thinkingConfig"] = {"thinkingLevel": "minimal"}
         payload = {
             "contents": [
                 {
@@ -195,7 +199,7 @@ class GeminiTranscription:
                     ],
                 }
             ],
-            "generationConfig": {"temperature": 0.0, "maxOutputTokens": 256},
+            "generationConfig": gen,
         }
         t0 = time.perf_counter()
         resp = await client(self.base_url).post(
@@ -409,11 +413,142 @@ class FakeSTT:
         return " ".join(words[:n])
 
 
+_FW_ALIASES = {
+    "turbo": "large-v3-turbo",
+    "large-v3-turbo": "large-v3-turbo",
+    "small": "small",
+    "medium": "medium",
+}
+_fw_lock = None
+_fw_cache: dict[tuple[str, str], object] = {}
+_fw_cuda_dlls_registered = False
+
+
+def _ensure_cuda_dll_paths() -> None:
+    global _fw_cuda_dlls_registered
+    if _fw_cuda_dlls_registered:
+        return
+    _fw_cuda_dlls_registered = True
+    import os
+    import sys
+
+    if sys.platform != "win32":
+        return
+    site_packages = os.path.join(sys.prefix, "Lib", "site-packages")
+    for rel in ("nvidia\\cublas\\bin", "nvidia\\cudnn\\bin", "nvidia\\cuda_nvrtc\\bin"):
+        folder = os.path.join(site_packages, rel)
+        if os.path.isdir(folder):
+            try:
+                os.add_dll_directory(folder)
+            except OSError:
+                pass
+            if folder not in os.environ.get("PATH", ""):
+                os.environ["PATH"] = folder + os.pathsep + os.environ.get("PATH", "")
+
+
+def _parse_faster_whisper_spec(model_spec: str) -> tuple[str, str]:
+    raw = (model_spec or "turbo").strip()
+    if "@" in raw:
+        name, compute = raw.split("@", 1)
+    else:
+        name, compute = raw, "int8_float16"
+    resolved = _FW_ALIASES.get(name.strip().lower(), name.strip())
+    return resolved, compute.strip() or "int8_float16"
+
+
+def _load_faster_whisper(model_name: str, compute_type: str):
+    global _fw_lock
+    import threading
+
+    if _fw_lock is None:
+        _fw_lock = threading.Lock()
+    key = (model_name, compute_type)
+    with _fw_lock:
+        if key in _fw_cache:
+            return _fw_cache[key]
+        _ensure_cuda_dll_paths()
+        from faster_whisper import WhisperModel
+
+        try:
+            model = WhisperModel(model_name, device="cuda", compute_type=compute_type)
+        except Exception:
+            cpu_compute = "int8" if "int8" in compute_type else "float32"
+            model = WhisperModel(model_name, device="cpu", compute_type=cpu_compute)
+        _fw_cache.clear()
+        _fw_cache[key] = model
+        return model
+
+
+def preload_faster_whisper(spec: str) -> None:
+    vendor, rest = split_spec(spec)
+    if vendor != FASTER_WHISPER_VENDOR:
+        return
+    model_name, compute_type = _parse_faster_whisper_spec(rest)
+    try:
+        t0 = time.perf_counter()
+        _load_faster_whisper(model_name, compute_type)
+        print(
+            f"note: faster-whisper {model_name} ({compute_type}) ready in {time.perf_counter() - t0:.1f}s",
+            flush=True,
+        )
+    except Exception as exc:
+        print(f"note: faster-whisper preload skipped: {exc}", flush=True)
+
+
+class FasterWhisperTranscription:
+    """GPU-accelerated local Whisper (CTranslate2) via faster-whisper.
+
+    Defaults to `large-v3-turbo` with `int8_float16` on CUDA (~1.1 GB VRAM, ~190 ms),
+    strictly language-locked when `language` is set, with built-in Silero VAD filtering
+    to prevent silence hallucinations. Falls back automatically to CPU int8 when no GPU
+    is available."""
+
+    def __init__(self, model: str, language: str = ""):
+        self.model_name, self.compute_type = _parse_faster_whisper_spec(model)
+        self.name = f"{FASTER_WHISPER_VENDOR}:{model or 'turbo'}"
+        self.language = normalize_language(language)
+        self.last_ms = 0.0
+
+    @property
+    def key_missing(self) -> bool:
+        return False
+
+    def _run_sync(self, pcm: bytes, rate: int) -> str:
+        import numpy as np
+
+        audio = np.frombuffer(pcm[: len(pcm) // 2 * 2], dtype=np.int16).astype(np.float32) / 32768.0
+        if rate != LOCAL_RATE and len(audio):
+            at = np.arange(int(len(audio) * LOCAL_RATE / rate)) * rate / LOCAL_RATE
+            audio = np.interp(at, np.arange(len(audio)), audio).astype(np.float32)
+        if len(audio) < LOCAL_RATE // 10:
+            return ""
+        model = _load_faster_whisper(self.model_name, self.compute_type)
+        segs, _ = model.transcribe(
+            audio,
+            language=self.language or None,
+            beam_size=5,
+            vad_filter=True,
+            vad_parameters={"min_silence_duration_ms": 350},
+            condition_on_previous_text=False,
+            no_speech_threshold=0.6,
+        )
+        return " ".join(s.text.strip() for s in segs if s.text).strip()
+
+    async def transcribe(self, pcm: bytes, rate: int) -> str:
+        import asyncio
+
+        t0 = time.perf_counter()
+        text = await asyncio.to_thread(self._run_sync, pcm, rate)
+        self.last_ms = (time.perf_counter() - t0) * 1000
+        return text
+
+
 def voice_stays_local(config: Config) -> bool:
     """True when speech-to-text is the loopback Whisper server or a speech
     model the brain runs itself ("Voice stays on this Mac"). Live mode, which
     streams the mic to its model, is refused then."""
-    return split_spec(config.stt)[0] == LOCAL_VENDOR or is_local(config.stt)
+    vendor = split_spec(config.stt)[0]
+    return vendor in {LOCAL_VENDOR, FASTER_WHISPER_VENDOR} or is_local(config.stt)
 
 
 def make_stt(spec: str, config: Config) -> STT:
@@ -425,6 +560,8 @@ def make_stt(spec: str, config: Config) -> STT:
         return OffSTT()
     if vendor == LOCAL_VENDOR:
         return LocalWhisper(model, config.base_url_unchecked(LOCAL_VENDOR), language)
+    if vendor == FASTER_WHISPER_VENDOR:
+        return FasterWhisperTranscription(model, language)
     if vendor in {"openai", "groq", "openai-compatible"}:
         return OpenAITranscription(model, config.api_key(vendor), config.base_url(vendor), vendor, language)
     if vendor == "deepseek":

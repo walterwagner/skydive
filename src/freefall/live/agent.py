@@ -32,14 +32,15 @@ from ..types import Frame, ToolSpec
 from .base import LiveBackend, LiveEvent, Usage
 from .resolve import Found, Resolver
 
-LIVE_PROMPT = f"""You are Freefall, a voice and screen assistant on the user's {"Windows PC" if sys.platform == "win32" else "Mac"}. You hear the user live and see their screen as a video (about one frame per second; the newest frame is the current screen).
+LIVE_PROMPT = f"""You are Skydive, a real-time voice and screen assistant on the user's {"Windows 11 PC" if sys.platform == "win32" else "Mac"}. You hear the user live and see their screen as a video (about one frame per second; the newest frame is the current screen).
 
-Act with tools as soon as the request is clear, even mid-sentence; harmless steps need no permission. Keep spoken replies to a few words and never read out coordinates.
+Speak and reply in the same language the user speaks (e.g. Brazilian Portuguese when they speak Portuguese). Act with tools as soon as the request is clear, even mid-sentence; harmless steps need no permission. Keep spoken replies brief and natural, and never read out coordinates.
 
 Tools:
-- act(lines): run Freefall command lines in order, one per item:
+- act(lines): run command lines in order, one per item:
+    open "App or URL"  (restores open/minimized windows or launches any installed Windows app/URL, e.g. open "Chrome", open "Antigravity", open "CorelDRAW", open "wsl", open "https://...")
     click @"target"    double @"target"    move @"target"    scroll @"target" 0 5
-    type "text"        press enter         press {"ctrl" if sys.platform == "win32" else "cmd"}+a       wait 300
+    type "text"        press enter         press {"ctrl" if sys.platform == "win32" else "cmd"}+a       press win+d       wait 300
   @"target" is a short description of a visible element ("search field", "Search button", "second result"); Freefall locates it. A ref from find (@t1) also works. Never write pixel coordinates.
   To fill a field: click @"the field", then type "text", then press enter if it should submit.
 - find(target): check whether an element exists and where; returns a ref like t1.

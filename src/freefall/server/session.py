@@ -23,12 +23,11 @@ from ..audio.stt import AudioTooLong, MissingSTTKey, SpeechOff, make_stt, voice_
 from ..audio.utterance import clean_transcript, heard_speech, is_stop
 from ..brain import BrainConfig
 from ..brain.prompt import BACKGROUND_HINT
-from ..commands import PIXELS
+from ..commands import PIXELS, Command, MAX_TYPE_CHARS, parse_line, quote
 from ..config import split_spec
 from ..platforms import PLATFORMS, resolve_platform  # `platform` in session.create (platforms.py)
 from ..capture.ring import FrameRing
 from ..clock import SessionClock
-from ..commands import MAX_TYPE_CHARS, quote
 from ..decide import Question, get_decider
 from ..providers import get_provider
 from ..redact import error_text, redact
@@ -773,7 +772,11 @@ class Session:
                 # The client already has a live.state with the reason; keep the
                 # session open so it can retry. Direct callers (bench) still get it.
                 with suppress(LiveStartError):
-                    await self.live_start(d.get("provider"), speak=d.get("speak") is True)
+                    await self.live_start(
+                        d.get("provider"),
+                        speak=d.get("speak") is True,
+                        allow_cloud=d.get("allow_cloud") is True,
+                    )
             case "live.stop":
                 await self.live_stop()
             case "ax.result":
@@ -1308,7 +1311,7 @@ class Session:
             return False
         return self.owner or getattr(self.cfg, "drive_allowed", False) is True
 
-    async def live_start(self, provider=None, speak=False):
+    async def live_start(self, provider=None, speak=False, allow_cloud=False):
         from ..live import LiveAgent, ProviderGrounder, Resolver, make_backend
 
         if self.live is not None or self.guard_tripped():
@@ -1326,9 +1329,10 @@ class Session:
                 log(f"refused live.start: {exc}")
                 await self.emit("live.state", on=False, provider=redact(provider[:256]), error=str(exc))
                 raise LiveStartError(str(exc)) from None
-        if voice_stays_local(cfg) and split_spec(spec)[0] != "fake":
+        if voice_stays_local(cfg) and split_spec(spec)[0] != "fake" and not (self.owner and allow_cloud):
             # Live streams the microphone to its model; "voice stays on this
-            # Mac" (stt = whisper-local) rules that out, so refuse in code.
+            # Mac" (stt = whisper-local) rules that out unless the owner app
+            # explicitly opts into Live cloud streaming.
             await self.emit(
                 "live.state",
                 on=False,
@@ -1569,9 +1573,9 @@ class Session:
                 jpeg_quality=self.cfg.jpeg_quality,
                 gate=ChangeGate(self.cfg.change_threshold, self.cfg.heartbeat_s),
             ).start()
-        if self.local and op in ("act", "decide") and not await self.ring.wait_first():
+        if self.local and op in ("act", "decide", "draw", "clear_draw") and not await self.ring.wait_first():
             raise ValueError("no screen frame")
-        if op in ("act", "observe", "decide") and self.frames_held is not None:
+        if op in ("act", "observe", "decide", "draw", "elements") and self.frames_held is not None:
             # MCP: the newest frame may be stale, so nothing is shown, judged or acted on.
             raise ValueError(self.held_message())
         match op:
@@ -1583,10 +1587,152 @@ class Session:
                 return dict(
                     jpeg=f.b64(),
                     seq=f.seq,
+                    width=f.width,
+                    height=f.height,
+                    platform=resolve_platform(self.platform),
+                    capabilities=sorted(self.capabilities),
                     label=self.status,
                     mode=self.mode,
                     tasks=await self.call("tasks"),
                 )
+            case "elements":
+                f = self.ring.newest()
+                table = self.elements.for_frame(f.width, f.height) if (f and self.elements) else None
+                if table is None and self.ws is not None and "ax.query" in self.capabilities:
+                    raw_els = await self.ax_query()
+                    if isinstance(raw_els, list):
+                        w = f.width if f else 1
+                        h = f.height if f else 1
+                        enriched = []
+                        for el in raw_els:
+                            e = dict(el)
+                            if all(k in e for k in ("x", "y", "w", "h")) and w > 0 and h > 0:
+                                e["norm_center"] = [
+                                    round((e["x"] + e["w"] / 2) * 1000 / w),
+                                    round((e["y"] + e["h"] / 2) * 1000 / h),
+                                ]
+                            enriched.append(e)
+                        return dict(
+                            table=None,
+                            app=self.state.get("frontmost_app"),
+                            frame_seq=f.seq if f else None,
+                            width=f.width if f else None,
+                            height=f.height if f else None,
+                            elements=enriched,
+                        )
+                if table is None:
+                    return dict(table=None, frame_seq=f.seq if f else None, elements=[])
+                return dict(
+                    table=table.table,
+                    frame_seq=table.frame_seq,
+                    width=table.width,
+                    height=table.height,
+                    lines=table.lines(),
+                    elements=[
+                        {
+                            "id": n,
+                            "role": el.get("role"),
+                            "title": el.get("title"),
+                            "label": el.get("label"),
+                            "placeholder": el.get("placeholder"),
+                            "value": el.get("value"),
+                            "enabled": el.get("enabled", True),
+                            "rect": [el["x"], el["y"], el["w"], el["h"]],
+                            "norm_center": [
+                                round((el["x"] + el["w"] / 2) * 1000 / max(1, table.width)),
+                                round((el["y"] + el["h"] / 2) * 1000 / max(1, table.height)),
+                            ],
+                            "layer": el.get("layer"),
+                        }
+                        for n, el in table.elements.items()
+                    ],
+                )
+            case "draw":
+                lines = args.get("lines") or []
+                if not isinstance(lines, list) or not lines:
+                    raise ValueError("draw requires at least one line")
+                f = self.ring.newest()
+                if f is None:
+                    raise ValueError("no screen frame")
+                space = args.get("coordinate_space", "pixels")
+                if space not in ("pixels", "norm1000"):
+                    raise ValueError(f"invalid coordinate_space {space!r}")
+                from ..commands import GRID, grid_to_frame
+
+                table = self.elements.for_frame(f.width, f.height) if self.elements else None
+                ready = []
+                for line in lines:
+                    if not isinstance(line, str) or "\n" in line or "\r" in line:
+                        raise ValueError("invalid draw line")
+                    if space == "norm1000":
+                        parsed = parse_line(line, width=GRID + 1, height=GRID + 1, elements=table)
+                        if isinstance(parsed, Command):
+                            parsed = grid_to_frame(parsed, f.width, f.height)
+                    else:
+                        parsed = parse_line(line, width=f.width, height=f.height, elements=table)
+                    if not isinstance(parsed, Command) or parsed.verb not in draw.ALL_DRAW_VERBS:
+                        reason = parsed.reason if hasattr(parsed, "reason") else "not a draw command"
+                        raise ValueError(f"invalid draw line {line!r}: {reason}")
+                    ready.append(parsed.raw)
+                self.idle()
+
+                async def run_draw():
+                    await self.fresh()
+                    return await self.brain().raw(ready)
+
+                self.job = asyncio.create_task(run_draw())
+                try:
+                    return await self.job
+                finally:
+                    await self.label("Listening")
+            case "clear_draw":
+                self.idle()
+
+                async def run_clear():
+                    return await self.brain().raw(["clear"])
+
+                self.job = asyncio.create_task(run_clear())
+                try:
+                    return await self.job
+                finally:
+                    await self.label("Listening")
+            case "transcribe":
+                import base64
+                import httpx
+                from ..audio import local_speech as _ls
+
+                pcm_b64 = args.get("pcm_b64")
+                rate = int(args.get("rate", 16000))
+                if not isinstance(pcm_b64, str) or not pcm_b64:
+                    return dict(text="", instant=False, backend=self.cfg.stt)
+                pcm = base64.b64decode(pcm_b64)
+                stt = make_stt(self.cfg.stt, self.cfg)
+                used_backend = self.cfg.stt
+                try:
+                    raw_text = await stt.transcribe(pcm, rate)
+                except (httpx.TransportError, OSError, RuntimeError, MissingSTTKey):
+                    fallback = next(
+                        (m for m in ("whisper:small", "whisper:turbo") if _ls.problem(m) is None),
+                        None,
+                    )
+                    if fallback is None or fallback == self.cfg.stt:
+                        raise
+                    used_backend = f"{fallback} (offline)"
+                    raw_text = await make_stt(fallback, self.cfg).transcribe(pcm, rate)
+                text = clean_transcript(raw_text)
+                app_name = self.target_app or self.state.get("frontmost_app")
+                is_inst = bool(
+                    text
+                    and instant.match(
+                        text,
+                        last_scroll=self.last_scroll,
+                        now=self.clock.now(),
+                        platform=self.platform,
+                        app=app_name,
+                    )
+                    is not None
+                )
+                return dict(text=text, instant=is_inst, backend=used_backend)
             case "tasks":
                 return [self.describe(t) for t in self.tasks.list()]
             case "task_status":
@@ -1620,10 +1766,28 @@ class Session:
             case "act":
                 self.idle()
                 self.validate_mode(self.mode)
+                space = args.get("coordinate_space", "pixels")
+                if space not in ("pixels", "norm1000"):
+                    raise ValueError(f"invalid coordinate_space {space!r}")
 
                 async def act():
                     await self.fresh()
-                    return await self.brain().raw(args["lines"])
+                    raw_lines = args["lines"]
+                    if space == "norm1000":
+                        from ..commands import GRID, grid_to_frame
+
+                        f = self.ring.newest()
+                        if f is None:
+                            raise ValueError("no screen frame")
+                        table = self.elements.for_frame(f.width, f.height) if self.elements else None
+                        converted = []
+                        for ln in raw_lines:
+                            parsed = parse_line(ln, width=GRID + 1, height=GRID + 1, elements=table)
+                            if isinstance(parsed, Command):
+                                parsed = grid_to_frame(parsed, f.width, f.height)
+                            converted.append(parsed.raw if isinstance(parsed, Command) else ln)
+                        raw_lines = converted
+                    return await self.brain().raw(raw_lines)
 
                 self.job = asyncio.create_task(act())
                 try:

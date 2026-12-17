@@ -1,0 +1,58 @@
+<Window x:Class="Skydive.App.Views.MiniPillWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Skydive Pill"
+        WindowStyle="None"
+        AllowsTransparency="True"
+        Background="Transparent"
+        Topmost="True"
+        ShowInTaskbar="False"
+        ShowActivated="False"
+        SizeToContent="WidthAndHeight"
+        ResizeMode="NoResize">
+  <StackPanel HorizontalAlignment="Center" Margin="4">
+    <!-- Compact Dynamic-Island Pill -->
+    <Border x:Name="PillBorder" Background="#EB10131C" BorderBrush="#8838BDF8" BorderThickness="1.3"
+            CornerRadius="18" Padding="12,5" HorizontalAlignment="Center"
+            MouseLeftButtonDown="OnPillMouseDown" Cursor="Hand">
+      <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+        <Ellipse x:Name="PillDot" Width="9" Height="9" Fill="#FF38BDF8" Margin="0,0,8,0"/>
+        <TextBlock Text="SKYDIVE" Foreground="#FF94A3B8" FontWeight="Bold" FontSize="10.5"
+                   VerticalAlignment="Center" Margin="0,0,7,0"/>
+        <TextBlock x:Name="PillStatus" Text="Pronto" Foreground="#FFF8FAFC" FontSize="11.5"
+                   FontWeight="SemiBold" VerticalAlignment="Center" MaxWidth="190"
+                   TextTrimming="CharacterEllipsis" Margin="0,0,8,0"/>
+
+        <!-- Mini live voice activity bar -->
+        <Border x:Name="MiniMeterTrack" Width="38" Height="5" CornerRadius="2.5"
+                Background="#28FFFFFF" VerticalAlignment="Center" Margin="0,0,8,0" Visibility="Collapsed">
+          <Border x:Name="MiniMeterFill" Height="5" CornerRadius="2.5" HorizontalAlignment="Left" Width="0"
+                  Background="#FF38BDF8"/>
+        </Border>
+
+        <Button x:Name="PillMicBtn" Content="🎙" ToolTip="Ligar/desligar voz contínua"
+                Style="{StaticResource PillButton}" Padding="6,2" FontSize="11" Margin="0,0,4,0" Click="OnMicClick"/>
+        <Button x:Name="PillLiveBtn" Content="●" ToolTip="Ligar/desligar ● Live (tempo real)"
+                Style="{StaticResource PillButton}" Padding="6,2" FontSize="11" Margin="0,0,4,0" Click="OnLiveClick"/>
+        <Button Content="■" ToolTip="Parar ação atual (Esc 2x)"
+                Style="{StaticResource PillButton}" Background="#44EF4444" BorderBrush="#88EF4444"
+                Padding="6,2" FontSize="11" Margin="0,0,4,0" Click="OnStopClick"/>
+        <Button Content="⤢" ToolTip="Expandir painel completo (Ctrl+Space)"
+                Style="{StaticResource PillButton}" Padding="6,2" FontSize="11" Click="OnExpandClick"/>
+      </StackPanel>
+    </Border>
+
+    <!-- Slim live subtitle/reply drawer directly under the pill -->
+    <Border x:Name="SubtitleBorder" Background="#EB10131C" BorderBrush="#6638BDF8" BorderThickness="1"
+            CornerRadius="12" Padding="12,7" Margin="0,5,0,0" MaxWidth="460"
+            HorizontalAlignment="Center" Visibility="Collapsed"
+            MouseLeftButtonDown="OnExpandMouseDown" Cursor="Hand">
+      <StackPanel>
+        <TextBlock x:Name="SubtitleHeader" Text="Skydive" Foreground="#FF38BDF8"
+                   FontSize="10" FontWeight="SemiBold" Margin="0,0,0,2"/>
+        <TextBlock x:Name="SubtitleText" Foreground="#FFF8FAFC" FontSize="12.5"
+                   TextWrapping="Wrap" MaxHeight="76" TextTrimming="CharacterEllipsis"/>
+      </StackPanel>
+    </Border>
+  </StackPanel>
+</Window>

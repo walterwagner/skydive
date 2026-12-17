@@ -68,6 +68,11 @@ class LocalModel:
     languages: tuple[str, ...] = ()  # must be told the language, one of these; () detects it
 
 
+WHISPER_LANGUAGES = (
+    "pt", "en", "es", "fr", "de", "it", "nl", "pl", "ru", "uk", "tr", "ar", "hi", "zh", "ja", "ko",
+)
+
+
 MODELS = {
     "parakeet:v3": LocalModel(
         "parakeet-tdt-0.6b-v3-int8",
@@ -139,6 +144,7 @@ MODELS = {
         },
         "whisper",
         "quantized",
+        WHISPER_LANGUAGES,
     ),
     "whisper:turbo": LocalModel(
         "whisper-large-v3-turbo-quantized",
@@ -165,6 +171,7 @@ MODELS = {
         },
         "whisper",
         "quantized",
+        WHISPER_LANGUAGES,
     ),
 }
 DEFAULT = "parakeet:v3"
@@ -312,6 +319,8 @@ def remove(spec: str) -> None:
 
 def language(supported: tuple[str, ...]) -> str:
     """The user's first preferred language the model knows, else its first."""
+    import locale
+
     wanted = [os.environ.get("FREEFALL_SPEECH_LANGUAGE", "")]
     if sys.platform == "darwin":
         try:
@@ -321,6 +330,10 @@ def language(supported: tuple[str, ...]) -> str:
         except ImportError:
             pass
     wanted.append(os.environ.get("LANG", ""))
+    if sys.platform == "win32":
+        loc = locale.getlocale()[0]
+        if loc:
+            wanted.append(loc)
     for tag in wanted:
         code = tag.replace("_", "-").split("-")[0].lower()
         if code in supported:
@@ -373,9 +386,19 @@ def _run(spec: str, pcm: bytes | None, rate: int = RATE, language_hint: str = ""
 
 
 def preload(spec: str) -> None:
-    """Load the model in the background, so the first request does not wait."""
+    """Load the model so the first voice request does not wait.
+
+    On Windows, loading the 670 MB ONNX graph in a background thread holds the
+    GIL for ~8-12 s right as the WebSocket server starts, timing out client
+    handshakes and control calls. Loading synchronously on Windows before the
+    server listens guarantees instant handshakes and a warm recognizer."""
     if problem(spec) is None:
-        threading.Thread(target=_run, args=(spec, None), name="speech-model", daemon=True).start()
+        if sys.platform == "win32":
+            print(f"note: loading local speech model {spec}...", flush=True)
+            _run(spec, None)
+            print(f"note: local speech model {spec} ready", flush=True)
+        else:
+            threading.Thread(target=_run, args=(spec, None), name="speech-model", daemon=True).start()
 
 
 class LocalTranscription:

@@ -7,6 +7,9 @@ __pycache__/
 *.log
 runs/
 .scratch/
+windows-app/**/bin/
+windows-app/**/obj/
+windows-app/.vs/
 .tools/
 clients/windows/packaging/out/
 .DS_Store

@@ -93,19 +93,30 @@ class Bridge:
             request = dict(op=op, **args)
             if token is not None:
                 request["token"] = token
+            response = None
             try:
                 writer.write(json.dumps(request).encode() + b"\n")
                 await writer.drain()
-                response = json.loads(await reader.readline())
+                async with asyncio.timeout(60):
+                    raw_line = await reader.readline()
+                if raw_line:
+                    response = json.loads(raw_line)
+            except (OSError, ValueError, TimeoutError):
+                response = None
             finally:
                 writer.close()
-            if token is not None and response.get("error") == "unauthorized":
-                response = {}  # endpoint file from an older run: use the local session
-            if "error" in response:
-                raise ValueError(response["error"])
-            if "value" in response:
-                await self.close()
-                return response["value"]
+                try:
+                    await writer.wait_closed()
+                except OSError:
+                    pass
+            if isinstance(response, dict):
+                if token is not None and response.get("error") == "unauthorized":
+                    response = {}  # endpoint file from an older run: use the local session
+                if "error" in response:
+                    raise ValueError(response["error"])
+                if "value" in response:
+                    await self.close()
+                    return response["value"]
         if not self.local:
             self.local = Session(load_config())
         return await self.local.call(op, **args)
@@ -165,9 +176,34 @@ def build(bridge=None, host="127.0.0.1", port=8766, *, http=False):
         return await bridge.call("tasks")
 
     @m.tool()
-    async def freefall_act(lines: list[str]) -> list[str]:
-        """Run validated command lines in order through safety in the current mode. Coordinates are JPEG pixels."""
-        return await bridge.call("act", lines=lines)
+    async def freefall_act(
+        lines: list[str],
+        coordinate_space: Literal["pixels", "norm1000"] = "pixels",
+        observe: bool = False,
+    ):
+        """Run validated command lines in order through safety in the current mode.
+        Valid command syntax (ONLY these verbs — never invent rclick/dclick):
+        - click X Y [left|right]   (right-click is `click X Y right`, NOT `rclick`)
+        - double X Y               (double-click is `double X Y`, NOT `dclick`)
+        - move X Y | drag X1 Y1 X2 Y2 | scroll X Y DX DY (DY > 0 scrolls DOWN, DY < 0 scrolls UP; e.g. 600 = half page)
+        - type "text" | press key (e.g. `press enter`, `press ctrl+t`, `press win+d`)
+        - hold key | release key | open "App or URL" | wait MS
+        Pass coordinate_space='norm1000' when giving coordinates on a 0..1000 grid (0,0 top-left to 1000,1000 bottom-right),
+        or 'pixels' for literal JPEG pixels. Batch related steps in one call for speed.
+        Keep observe=False (default) for deterministic actions — passing observe=True offloads an image and adds 5-10s latency;
+        only pass observe=True when a multi-step sequence genuinely needs to inspect an uncertain intermediate screen."""
+        results = await bridge.call("act", lines=lines, coordinate_space=coordinate_space)
+        if not observe:
+            return results
+        items = [TextContent(type="text", text=json.dumps(results))]
+        try:
+            obs = await bridge.call("observe")
+            jpeg = obs.get("jpeg")
+            if isinstance(jpeg, str) and jpeg:
+                items.append(ImageContent(type="image", data=jpeg, mimeType="image/jpeg"))
+        except Exception:
+            pass
+        return items
 
     @m.tool()
     async def freefall_point(instruction: str) -> list[str]:
@@ -186,6 +222,29 @@ def build(bridge=None, host="127.0.0.1", port=8766, *, http=False):
     async def freefall_stop() -> dict:
         """Cancel the current task and pending commands. A fresh frame is required to resume."""
         return await bridge.call("stop")
+
+    @m.tool()
+    async def freefall_elements() -> dict:
+        """Return the active UI Automation / Accessibility element table (numbered #N controls
+        with roles, labels and pixel bounds) for the current frame."""
+        return await bridge.call("elements")
+
+    @m.tool()
+    async def freefall_draw(
+        lines: list[str],
+        coordinate_space: Literal["pixels", "norm1000"] = "pixels",
+    ) -> list[str]:
+        """Draw visual guidance annotations on the desktop overlay without posting any input
+        (Guide mode). Accepts draw lines such as `point X Y "label"`, `circle X Y R`,
+        `box X Y W H`, `arrow X1 Y1 X2 Y2`, `highlight X Y W H`, `label X Y "text"`,
+        `step N X Y "text"`, `answer "markdown"`, or `clear`. Use coordinate_space='norm1000'
+        for 0..1000 normalized screen coordinates."""
+        return await bridge.call("draw", lines=lines, coordinate_space=coordinate_space)
+
+    @m.tool()
+    async def freefall_clear_draw() -> list[str]:
+        """Clear all visual annotations from the desktop overlay."""
+        return await bridge.call("clear_draw")
 
     @m.tool()
     async def freefall_set_mode(mode: Mode) -> dict:

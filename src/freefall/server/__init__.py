@@ -208,7 +208,7 @@ class _WindowsControl:
 
 async def _start_windows_control(hub, path):
     token = secrets.token_hex(32)
-    server = await asyncio.start_server(lambda r, w: hub.control(r, w, token=token), "127.0.0.1", 0, limit=256 << 10)
+    server = await asyncio.start_server(lambda r, w: hub.control(r, w, token=token), "127.0.0.1", 0, limit=16 << 20)
     path = Path(path)
     tmp = None
     try:
@@ -249,13 +249,47 @@ def ws_logger() -> logging.Logger:
     return log
 
 
+_shutdown_lock = None
+_shutdown_trigger = None
+
+
+def request_shutdown() -> bool:
+    """Ask a running `serve()` loop to exit cleanly (cleaning up control files).
+    Returns True if a running server loop was signalled."""
+    cb = _shutdown_trigger
+    if cb is None:
+        return False
+    try:
+        cb()
+        return True
+    except RuntimeError:
+        return False
+
+
 async def serve(host, port, cfg):
+    global _shutdown_trigger
     hub = Hub(cfg, owner_token=take_owner_token())
     path = socket_path(port)
-    async with listen(hub.websocket, host, port, max_size=8 << 20, origins=[None], logger=ws_logger()):
-        if sys.platform == "win32":
-            control = await _start_windows_control(hub, path)
-        else:
-            control = await asyncio.start_unix_server(hub.control, path)
-        async with control:
-            await asyncio.Future()
+    loop = asyncio.get_running_loop()
+    stop_future: asyncio.Future[None] = loop.create_future()
+
+    def _trigger():
+        if not stop_future.done():
+            loop.call_soon_threadsafe(lambda: not stop_future.done() and stop_future.set_result(None))
+
+    _shutdown_trigger = _trigger
+    try:
+        async with listen(hub.websocket, host, port, max_size=8 << 20, origins=[None], logger=ws_logger()):
+            if sys.platform == "win32":
+                control = await _start_windows_control(hub, path)
+            else:
+                control = await asyncio.start_unix_server(hub.control, path)
+            async with control:
+                from ..audio.stt import FASTER_WHISPER_VENDOR, preload_faster_whisper
+
+                if getattr(cfg, "stt", "").startswith(f"{FASTER_WHISPER_VENDOR}:"):
+                    asyncio.create_task(asyncio.to_thread(preload_faster_whisper, cfg.stt))
+                await stop_future
+    finally:
+        if _shutdown_trigger is _trigger:
+            _shutdown_trigger = None

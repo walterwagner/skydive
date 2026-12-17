@@ -285,12 +285,24 @@ _CARET = re.compile(r"(?<![\"'/])\^")
 _CMD_QUOTE_CARET = re.compile(r"(/[cCkK]\s*+\")\^")
 
 
+# PowerShell mid-token backtick escapes (`i`ex`, `Re`move-Item`, line continuation).
+_PS_BACKTICK = re.compile(r"(?<=[A-Za-z0-9_])`(?=[A-Za-z0-9_.\-/\\:\r\n])")
+
+
 def windows_deny(text: str) -> bool:
-    """WINDOWS_DENY_TEXT on the raw text, and again without cmd.exe's ^
-    escapes, as the Unix check drops a backslash before a letter."""
+    """WINDOWS_DENY_TEXT on the raw text, without cmd.exe's ^ escapes, and
+    without PowerShell's ` escapes."""
     if WINDOWS_DENY_TEXT.search(text):
         return True
-    return "^" in text and bool(WINDOWS_DENY_TEXT.search(_CARET.sub("", _CMD_QUOTE_CARET.sub(r"\1", text))))
+    if "^" in text and WINDOWS_DENY_TEXT.search(_CARET.sub("", _CMD_QUOTE_CARET.sub(r"\1", text))):
+        return True
+    if "`" in text:
+        unbt = _PS_BACKTICK.sub("", text)
+        if WINDOWS_DENY_TEXT.search(unbt):
+            return True
+        if "^" in unbt and WINDOWS_DENY_TEXT.search(_CARET.sub("", _CMD_QUOTE_CARET.sub(r"\1", unbt))):
+            return True
+    return False
 
 
 # Characters that type as Return: line feed and carriage return, Enter
@@ -358,7 +370,12 @@ def starts_freefall_agent(text: str) -> str | None:
     """'deny' when the text runs a Freefall agent with its checks off,
     'confirm' when it runs one at all, else None."""
     found = None
-    for t in dict.fromkeys(_CONTINUATION.sub("", v) for v in (text, normalize_for_deny(text))):
+    variants = [text, normalize_for_deny(text)]
+    if "^" in text:
+        variants.append(_CARET.sub("", _CMD_QUOTE_CARET.sub(r"\1", text)))
+    if "`" in text:
+        variants.append(_PS_BACKTICK.sub("", text))
+    for t in dict.fromkeys(_CONTINUATION.sub("", v) for v in variants):
         masked = _QUOTED.sub(lambda q: re.sub(r"[;&|`)]", " ", q.group()), t)
         for m in _FREEFALL_AGENT.finditer(t):
             end = _COMMAND_END.search(masked, m.end())
@@ -1130,7 +1147,7 @@ TEXT_VERBS = {"type", "el_type"}
 # fake a text role. AXTextArea is left out (documents, terminals, code
 # editors), and so is AXComboBox (a select-style combo box picks an option,
 # such as Delete, from one typed letter).
-FAST_INPUT_ROLES = {"AXTextField", "AXSearchField"}
+FAST_INPUT_ROLES = {"AXTextField", "AXSearchField", "field"}
 FAST_VERBS = {"el_press", "el_type"}
 # A fast line goes to the client with `ax_only`: if the field refuses AX
 # focus, the client refuses the line with this error instead of clicking or
@@ -1710,6 +1727,16 @@ class SafetyGate:
             line = self.typed_line + "\n"  # a backslash continues the line
         elif cmd.verb == "press" and cmd.args["keys"] == ["delete"]:
             line = self.typed_line[:-1]
+        elif cmd.verb == "press" and not self.chords() and len(cmd.args["keys"]) == 1:
+            k = cmd.args["keys"][0]
+            if k == "space":
+                line = self.typed_line + " "
+            elif k == "tab":
+                line = self.typed_line + "\t"
+            elif len(k) == 1 and k.isprintable():
+                line = self.typed_line + k
+            else:
+                return
         else:
             return
         if len(line) > TYPED_LINE_CAP:
